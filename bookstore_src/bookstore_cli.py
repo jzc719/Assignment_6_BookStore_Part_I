@@ -1,6 +1,7 @@
 import sqlite3
+from pathlib import Path
 
-DB_NAME = "bookstore.db"
+DB_PATH = Path(__file__).with_name("bookstore.db")
 
 
 def print_divider() -> None:
@@ -22,6 +23,7 @@ def print_menu() -> None:
     print("6. Update a book price")
     print("7. Delete a book")
     print("8. Quit")
+    print("9. Count books per category")
 
 
 def welcome_screen() -> None:
@@ -116,6 +118,23 @@ def search_by_title(cursor: sqlite3.Cursor) -> None:
         print("No books found.")
 
 
+def count_books_by_category(cursor: sqlite3.Cursor) -> None:
+    cursor.execute(
+        """
+        SELECT category.categoryName, COUNT(book.bookId)
+        FROM category
+        LEFT JOIN book ON book.categoryId = category.categoryId
+        GROUP BY category.categoryId, category.categoryName
+        ORDER BY category.categoryName
+        """
+    )
+
+    print_divider()
+    print("Books per category")
+    for category_name, book_count in cursor.fetchall():
+        print(f"{category_name}: {book_count}")
+
+
 def add_book(cursor: sqlite3.Cursor) -> None:
     try:
         category_id = int(input("Enter category id: ").strip())
@@ -133,6 +152,7 @@ def add_book(cursor: sqlite3.Cursor) -> None:
             """,
             (category_id, title, author, isbn, price, image, read_now)
         )
+        cursor.connection.commit()
 
         print_divider()
         print("Book added.")
@@ -154,6 +174,7 @@ def update_price(cursor: sqlite3.Cursor) -> None:
             "UPDATE book SET price = ? WHERE bookId = ?",
             (new_price, book_id)
         )
+        cursor.connection.commit()
 
         print_divider()
         if cursor.rowcount == 0:
@@ -164,6 +185,9 @@ def update_price(cursor: sqlite3.Cursor) -> None:
     except ValueError:
         print_divider()
         print("Invalid input.")
+    except sqlite3.IntegrityError as error:
+        print_divider()
+        print("Database error:", error)
 
 
 def delete_book(cursor: sqlite3.Cursor) -> None:
@@ -174,6 +198,7 @@ def delete_book(cursor: sqlite3.Cursor) -> None:
             "DELETE FROM book WHERE bookId = ?",
             (book_id,)
         )
+        cursor.connection.commit()
 
         print_divider()
         if cursor.rowcount == 0:
@@ -187,7 +212,8 @@ def delete_book(cursor: sqlite3.Cursor) -> None:
 
 
 def main() -> None:
-    with sqlite3.connect(DB_NAME) as connection:
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
         cursor = connection.cursor()
 
         welcome_screen()
@@ -221,6 +247,9 @@ def main() -> None:
                 print_divider()
                 print("Goodbye!")
                 break
+            elif choice == "9":
+                count_books_by_category(cursor)
+                pause()
             else:
                 print_divider()
                 print("Invalid option. Try again.")
